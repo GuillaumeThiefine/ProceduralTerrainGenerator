@@ -7,29 +7,55 @@ public class TerrainGenerator : MonoBehaviour
 {
     [Header("Grid")]
 
-    [Min(0.01f)]
-    public float cellSize = 1f;
+    [Min(0.01f)] public float cellSize = 1f;
+    [Range(2, 250)] public int width = 100;
+    [Range(2, 250)] public int depth = 100;
 
-    [Range(2, 250)]
-    public int width = 100;
-
-    [Range(2, 250)]
-    public int depth = 100;
-
-    // Variables to control Perlin noise when generating the map
     [Header("Noise")]
 
-    [Min(0.01f)]
-    public float noiseScale = 20f;
+    [Min(0.01f)] public float noiseScale = 50f;
+    [Range(1, 8)] public int octaves = 5;
+    [Range(0f, 1f)] public float persistence = 0.5f;
+    [Min(1f)] public float lacunarity = 2f;
+    public float heightMultiplier = 20f;
 
-    public float heightMultiplier = 10f;
+    public int seed = 0;
     public Vector2 offset;
+    Vector2[] octaveOffsets;
 
     Mesh terrainMesh;
     bool needsUpdate;
 
+    [ContextMenu("Randomize Seed")]
+    void RandomizeSeed()
+    {
+        #if UNITY_EDITOR
+            // Allows Ctrl + Z
+            UnityEditor.Undo.RecordObject(this, "Randomize Seed");
+        #endif
+        
+        seed = Random.Range(0, 100000);
+        Generate();
+    }
+
+    // Compute one random offset per octave from the seed
+    public void PrepareNoise()
+    {
+        System.Random prng = new(seed);
+        octaveOffsets = new Vector2[octaves];
+
+        for (int octave = 0; octave < octaves; octave++)
+        {
+            float offsetX = prng.Next(-10000, 10000);
+            float offsetZ = prng.Next(-10000, 1000);
+            octaveOffsets[octave] = new Vector2(offsetX, offsetZ);
+        }
+    }
+
     public void Generate()
     {
+        PrepareNoise();
+
         // Create the terrain mesh and link it to the MeshFilter
         if (terrainMesh == null)
         {
@@ -96,10 +122,25 @@ public class TerrainGenerator : MonoBehaviour
     // Retuns the height of the terrain on a coordinate
     float GetHeight(float worldX, float worldZ)
     {
-        float sampleX = (worldX + offset.x) / noiseScale;
-        float sampleZ = (worldZ + offset.y) / noiseScale;
+        float amplitude = 1f;
+        float frequency = 1f;
+        float noiseHeight = 0f;
+        float maxPossibleHeight = 0f;
 
-        return Mathf.PerlinNoise(sampleX, sampleZ) * heightMultiplier;
+        for (int octave = 0; octave < octaves; octave++)
+        {
+            float sampleX = (worldX + offset.x) / noiseScale * frequency + octaveOffsets[octave].x;
+            float sampleZ = (worldZ + offset.y) / noiseScale * frequency + octaveOffsets[octave].y;
+
+            noiseHeight += Mathf.PerlinNoise(sampleX, sampleZ) * amplitude;
+            maxPossibleHeight += amplitude;
+
+            // Eeach octave is less tall and has smaller features
+            amplitude *= persistence;
+            frequency *= lacunarity;
+        }
+
+        return noiseHeight / maxPossibleHeight * heightMultiplier;
     }
 
     // Asks for a rebuild when the component is enabled (scene load, Play, recompile)

@@ -536,11 +536,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TerrainGenerator
   cellSize: 10
-  width: 100
-  depth: 100
-  noiseScale: 142.2
-  heightMultiplier: 277.7
-  offset: {x: 603.16, y: -899.1}
+  width: 250
+  depth: 250
+  noiseScale: 400
+  octaves: 6
+  persistence: 0.5
+  lacunarity: 2
+  heightMultiplier: 500
+  seed: 18
+  offset: {x: 17.7, y: -899.1}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
