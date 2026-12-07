@@ -1,5 +1,6 @@
 using UnityEngine.Rendering;
 using UnityEngine;
+using System.Reflection.Metadata.Ecma335;
 
 [ExecuteAlways]
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
@@ -35,11 +36,12 @@ public class TerrainGenerator : MonoBehaviour
         mode = GradientMode.Blend,
         colorKeys = new[]
         {
-            // Water, Sand, Grass, Rock, Snow
-            new GradientColorKey(new Color(0.15f, 0.35f, 0.70f), 0.38f),
-            new GradientColorKey(new Color(0.85f, 0.80f, 0.55f), 0.42f),
-            new GradientColorKey(new Color(0.30f, 0.60f, 0.20f), 0.60f),
-            new GradientColorKey(new Color(0.45f, 0.40f, 0.35f), 0.72f),
+            // Water, Sand, Deep Grass, Grass, Rock, Snow
+            new GradientColorKey(new Color(0.15f, 0.35f, 0.70f), 0.30f),
+            new GradientColorKey(new Color(0.85f, 0.80f, 0.55f), 0.325f),
+            new GradientColorKey(new Color(0.10f, 0.45f, 0f), 0.425f),
+            new GradientColorKey(new Color(0.30f, 0.60f, 0.20f), 0.50f),
+            new GradientColorKey(new Color(0.45f, 0.40f, 0.35f), 0.75f),
             new GradientColorKey(new Color(0.95f, 0.95f, 0.95f), 1.00f),
         },
         alphaKeys = new[]
@@ -48,6 +50,14 @@ public class TerrainGenerator : MonoBehaviour
             new GradientAlphaKey(1f, 1f),
         }
     };
+
+    [Header("Shape")]
+    
+    public AnimationCurve heightCurve = new(
+        new Keyframe(0f, 0f, 0f, 0f),
+        new Keyframe(0.30f, 0f, 0f, 0f),
+        new Keyframe(1f, 1f, 2f, 2f)
+    );  
 
     Mesh terrainMesh;
     bool needsUpdate;
@@ -108,6 +118,8 @@ public class TerrainGenerator : MonoBehaviour
         FillTerrainWithVertices(terrainMeshData, verticesX, verticesZ);
         FillTerrainWithTriangles(terrainMeshData, verticesX);
         terrainMeshData.ApplyTo(terrainMesh);
+
+        UpdateCollider();
     }
 
     // Fills the terrain with vertices (based on terrain and cell size), and applies Perlin noise to define vertices' height
@@ -123,7 +135,7 @@ public class TerrainGenerator : MonoBehaviour
 
                 // Get the noise value on a world position, and multiply it to get the vertex's height
                 float noise = GetNoise(worldX, worldZ);
-                float y = noise * heightMultiplier;
+                float y = heightCurve.Evaluate(noise) * heightMultiplier;
 
                 terrainMeshData.vertices[i] = new Vector3(worldX, y, worldZ);
                 terrainMeshData.uvs[i] = new Vector2((float)x / width, (float)z / depth);
@@ -174,6 +186,25 @@ public class TerrainGenerator : MonoBehaviour
 
         return noiseHeight / maxPossibleHeight;
     }
+
+    // Gives the new mesh to the MeshCollider, if there is one
+    void UpdateCollider()
+    {
+        if (!TryGetComponent(out MeshCollider meshCollider))
+        {
+            return;
+        }
+
+        meshCollider.sharedMesh = null;
+
+        // Collisions are only needed while playing: skip the expensive cooking while editing
+        if (Application.isPlaying)
+        {
+            meshCollider.sharedMesh = terrainMesh;
+        }
+    }
+
+    // ---------- Unity Message Functions ----------
 
     // Asks for a rebuild when the component is enabled (scene load, Play, recompile)
     void OnEnable()
